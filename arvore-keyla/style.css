@@ -5,4 +5,3 @@ canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none;cursor:gr
 #msg small{display:block;font-size:1.3rem}
 #abrir{position:fixed;inset:0;width:100%;border:0;background:#000;color:#fff1cf;font:2rem Parisienne,cursive;z-index:2}
 #surpresa{white-space:pre-line;position:fixed;left:16px;right:16px;top:calc(64px + env(safe-area-inset-top,0px));margin:auto;max-width:340px;padding:16px;border:1px solid #ffd86b;border-radius:14px;background:#111e;color:#fff1cf;font:1.1rem/1.4 system-ui,sans-serif;text-align:center}
-#musica{position:fixed;top:8px;right:8px}

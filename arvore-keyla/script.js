@@ -60,8 +60,13 @@ for (let i = 0; i < 600; i++) {
 
 const neve = Array.from({length:220}, () => ({x:R(), y:R(), v:.01+R()*.03, s:R()*2+.5}));
 let W, H, ang = 0, ini = performance.now(), antes = ini, arr = null, mov = 0;
-// SOM gerado pelo próprio navegador (funciona sem arquivos externos)
 let audio, mudo = false;
+const musicaMp3 = new Audio('assets/music/merry-cristmas-initial.mp3');
+const vooMp3 = new Audio('assets/music/papai-noel-voando.mp3');
+const aberturaMp3 = new Audio('assets/music/papai-noel-abrindo-o-presente.mp3');
+const faixasMp3 = [musicaMp3, vooMp3, aberturaMp3];
+faixasMp3.forEach(faixa => { faixa.preload = 'auto'; });
+let musicaIniciada = false, fallbackMusicaAtiva = false, fallbackMusicaTocando = false;
 function nota(freq, quando, dur, vol = .12, tipo = 'triangle') {
   if (!audio) return;
   const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime + quando;
@@ -76,6 +81,39 @@ function musicaDeFundo() {
   let quando = .1;
   for (const [f, d] of MELODIA) { nota(f, quando, d*.32, .08); nota(f*2, quando, .12, .02, 'sine'); quando += d*.3; }
   setTimeout(musicaDeFundo, (quando + 1.5) * 1000);
+}
+function tocarFaixa(faixa, fallback) {
+  faixa.play()?.catch(fallback);
+}
+function iniciarFallbackMusica() {
+  fallbackMusicaAtiva = true;
+  if (!audio || mudo || fallbackMusicaTocando) return;
+  fallbackMusicaTocando = true;
+  musicaDeFundo();
+}
+function repetirMusica() {
+  if (!musicaIniciada || fallbackMusicaAtiva) return;
+  musicaMp3.currentTime = 50;
+  if (!mudo) tocarFaixa(musicaMp3, iniciarFallbackMusica);
+}
+musicaMp3.addEventListener('ended', repetirMusica);
+musicaMp3.addEventListener('error', iniciarFallbackMusica);
+function iniciarMusica() {
+  musicaIniciada = true;
+  if (fallbackMusicaAtiva) {
+    iniciarFallbackMusica();
+    return;
+  }
+  const comecarNoPontoEscolhido = () => {
+    musicaMp3.currentTime = 50;
+    if (!mudo) tocarFaixa(musicaMp3, iniciarFallbackMusica);
+  };
+  if (musicaMp3.readyState >= HTMLMediaElement.HAVE_METADATA) comecarNoPontoEscolhido();
+  else musicaMp3.addEventListener('loadedmetadata', comecarNoPontoEscolhido, {once:true});
+}
+function tocarEfeito(faixa, fallback) {
+  faixa.currentTime = 0;
+  tocarFaixa(faixa, fallback);
 }
 const guizos = seg => { for (let t = 0; t < seg; t += .16) for (const f of [2600,3400,4200]) nota(f + Math.random()*200, t, .09, .018, 'square'); };
 // "HO HO HO": usa hoho.mp3 se existir na pasta; senão, gera uma voz grave
@@ -97,18 +135,24 @@ const hohoho = seg => setTimeout(() => {
   gravado.play().catch(() => [0,.5,1].forEach(vozHo));
 }, seg * 1000);
 const magia = quando => [523,659,784,1047,1319,1568].forEach((f,i) => nota(f, quando + i*.08, .7, .14, 'sine'));
+function fallbackVoo() {
+  if (mudo || !ativo?.vooTocado || ativo.aberturaTocada) return;
+  guizos(4); hohoho(0);
+}
 function ligarSom() {
   const AC = window.AudioContext || window.webkitAudioContext;
-  if (!AC) return;
-  audio = new AC(); audio.resume();
-  if (!window.tocar) musicaDeFundo();
+  if (AC) { audio = new AC(); audio.resume(); }
+  iniciarMusica();
   const b = document.createElement('button');
   b.textContent = '🔊'; b.setAttribute('aria-label', 'Ligar ou desligar o som');
   b.style.cssText = 'position:fixed;left:12px;top:calc(12px + env(safe-area-inset-top,0px));font-size:1.4rem;background:#222;border:0;border-radius:50%;width:44px;height:44px';
   b.onclick = () => {
     mudo = !mudo; b.textContent = mudo ? '🔇' : '🔊';
-    mudo ? audio.suspend() : audio.resume();
-    if (window.tocar) mudo ? player?.pauseVideo?.() : player?.playVideo?.();
+    faixasMp3.forEach(faixa => { faixa.muted = mudo; });
+    gravado.muted = mudo;
+    if (audio) mudo ? audio.suspend() : audio.resume();
+    if (!mudo && fallbackMusicaAtiva) iniciarFallbackMusica();
+    else if (!mudo && musicaIniciada) tocarFaixa(musicaMp3, iniciarFallbackMusica);
   };
   document.body.append(b);
 }
@@ -123,7 +167,6 @@ let aberto = false, ativo = null, jaVeioNoel = false;
 document.getElementById('abrir').onclick = e => {
   aberto = true; ini = performance.now(); e.currentTarget.remove();
   ligarSom();
-  window.tocar?.();
 };
 
 // desenha uma figura e a transforma em pontinhos, no mesmo estilo da árvore
@@ -171,9 +214,7 @@ function tocou(px, py) {
   if (i < 0) return;
   const noel = !jaVeioNoel && !calmo;
   jaVeioNoel = true;
-  ativo = {i, noel, ini:performance.now(), s:0, abre: noel?5.6:1, fim: noel?6.4:1.7, de:[alvos[i].sx, alvos[i].sy]};
-  if (noel) { guizos(4); hohoho(3.6); }
-  magia(ativo.abre);
+  ativo = {i, noel, ini:performance.now(), s:0, abre: noel?5.6:1, fim: noel?6.4:1.7, de:[alvos[i].sx, alvos[i].sy], vooTocado:false, aberturaTocada:false};
 }
 
 // atrás da árvore: lua, rastro e trenó (só na primeira vez)
@@ -196,6 +237,15 @@ function frente(agora) {
   if (!ativo) return;
   const s = ativo.s = (agora - ativo.ini)/1000 + (calmo ? 9 : 0);
   const {noel, abre, de, i} = ativo, cor = alvos[i].cor;
+  if (noel && s > 3 && !ativo.vooTocado) {
+    ativo.vooTocado = true;
+    tocarEfeito(vooMp3, fallbackVoo);
+  }
+  if (s >= abre && !ativo.aberturaTocada) {
+    ativo.aberturaTocada = true;
+    vooMp3.pause(); vooMp3.currentTime = 0;
+    tocarEfeito(aberturaMp3, () => { if (!mudo) magia(0); });
+  }
   const vai = suave(noel ? (s-4.3)/1 : s/.5), u = Math.min(W,H)*.22;
   x.globalAlpha = .6*vai; x.fillStyle = '#000'; x.fillRect(0,0,W,H); x.globalAlpha = 1;
   const bx = de[0] + (W/2-de[0])*vai, by = de[1] + (H*.6-de[1])*vai;
