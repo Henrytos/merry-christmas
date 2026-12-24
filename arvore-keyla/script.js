@@ -266,7 +266,20 @@ function frente(agora) {
   bloco(bx-lado/2+treme, by-lado*.7, lado, lado*.7);
   x.save(); x.translate(bx+treme + k*lado*.7, by-lado*.85 - k*lado*1.1); x.rotate(k*.9);
   bloco(-lado*.58, -lado*.11, lado*1.16, lado*.22); x.restore();
-  if (s > ativo.fim && caixa.hidden) { caixa.textContent = SURPRESAS[i] + ' (toque para fechar)'; caixa.hidden = false; }
+  if (s > ativo.fim && caixa.hidden) {
+    const [titulo, ...linhas] = SURPRESAS[i].split('\n');
+    const cabecalho = document.createElement('h2');
+    cabecalho.className = 'surpresa-titulo';
+    cabecalho.textContent = titulo;
+    const mensagem = document.createElement('p');
+    mensagem.className = 'surpresa-mensagem';
+    mensagem.textContent = linhas.join(' ');
+    const dica = document.createElement('small');
+    dica.className = 'surpresa-dica';
+    dica.textContent = 'Toque para fechar';
+    caixa.replaceChildren(cabecalho, mensagem, dica);
+    caixa.hidden = false;
+  }
 }
 const calmo = matchMedia('(prefers-reduced-motion: reduce)').matches;
 function tam() {
